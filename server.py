@@ -149,14 +149,20 @@ async def get_yahoo_finance_news(ticker: str) -> str:
 
         news_list = []
         for news in news_data:
-            if news.get("content", {}).get("contentType", "") == "STORY":
-                title = news.get("content", {}).get("title", "")
-                summary = news.get("content", {}).get("summary", "")
-                description = news.get("content", {}).get("description", "")
-                url = news.get("content", {}).get("canonicalUrl", {}).get("url", "")
-                news_list.append(
-                    f"Title: {title}\nSummary: {summary}\nDescription: {description}\nURL: {url}"
-                )
+            content = news.get("content") or {}
+            if content.get("contentType") != "STORY":
+                continue
+            title = content.get("title") or ""
+            summary = content.get("summary") or ""
+            description = content.get("description") or ""
+            url = (
+                (content.get("canonicalUrl") or {}).get("url")
+                or (content.get("clickThroughUrl") or {}).get("url")
+                or ""
+            )
+            news_list.append(
+                f"Title: {title}\nSummary: {summary}\nDescription: {description}\nURL: {url}"
+            )
         if not news_list:
             print(f"No news found for company that searched with {ticker} ticker.")
             return f"No news found for company that searched with {ticker} ticker."
@@ -310,19 +316,7 @@ async def get_option_expiration_dates(ticker: str) -> str:
 
 
 def _spot_price(company: yf.Ticker) -> float | None:
-    """Resolve the current underlying price, or None when unavailable.
-
-    Tries `fast_info` first (cheap, no full `.info` fetch) and falls back to the
-    most recent daily close. Returns None rather than raising so an unresolvable
-    spot degrades to "no strike filtering" instead of failing the request.
-    """
-    try:
-        price = company.fast_info.get("lastPrice")
-        if price is not None and float(price) > 0:
-            return float(price)
-    except Exception:
-        pass
-
+    """Use the latest daily close, falling back to the regular market quote."""
     try:
         hist = company.history(period="1d", interval="1d")
         if hist is not None and not hist.empty and "Close" in hist.columns:
@@ -332,7 +326,11 @@ def _spot_price(company: yf.Ticker) -> float | None:
     except Exception:
         pass
 
-    return None
+    try:
+        price = float(company.info.get("regularMarketPrice"))
+        return price if price > 0 else None
+    except Exception:
+        return None
 
 
 def _window_strikes(
@@ -350,7 +348,7 @@ def _window_strikes(
 
     try:
         window = float(strike_window_pct)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return chain
     if window <= 0:
         return chain
@@ -519,8 +517,6 @@ async def get_recommendations(ticker: str, recommendation_type: str, months_back
 
 
 def main() -> None:
-    # Initialize and run the server
-    print("Starting Yahoo Finance MCP server...")
     yfinance_server.run(transport="stdio")
 
 

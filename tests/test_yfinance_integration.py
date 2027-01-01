@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -361,30 +362,19 @@ async def test_get_recommendations_invalid_type():
 
 
 @pytest.mark.asyncio
-async def test_get_yahoo_finance_news():
-    """Test fetching news returns formatted text (not JSON)."""
+async def test_get_yahoo_finance_news() -> None:
+    """AAPL must return at least one story with a title and a usable link."""
     result = await get_yahoo_finance_news(TEST_TICKER)
-    assert isinstance(result, str)
-    assert len(result) > 0
+    assert result.startswith("Title: "), result
+    assert "Description: None" not in result
 
-    # News is returned as formatted text, not JSON
-    # Server formats as: "Title: {title}\nSummary: {summary}\nDescription: {description}\nURL: {url}"
-    if "No news found" not in result:
-        assert "Title:" in result
-
-
-@pytest.mark.asyncio
-async def test_get_yahoo_finance_news_structure():
-    """Test that news output contains expected formatted structure."""
-    result = await get_yahoo_finance_news(TEST_TICKER)
-    assert isinstance(result, str)
-
-    # Check for expected fields in the formatted output
-    if "No news found" not in result:
-        assert "Title:" in result
-        assert "Summary:" in result
-        assert "Description:" in result
-        assert "URL:" in result
+    for story in result.removeprefix("Title: ").split("\n\nTitle: "):
+        title, _, body = story.partition("\n")
+        assert title.strip() not in ("", "None")
+        assert body.startswith("Summary: ")
+        assert "\nDescription: " in body
+        url = urlsplit(body.rpartition("\nURL: ")[2])
+        assert url.scheme in ("http", "https") and url.hostname
 
 
 # =============================================================================

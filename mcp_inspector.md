@@ -6,7 +6,7 @@ This guide describes how to test and debug the Yahoo Finance MCP server using th
 
 ## Prerequisites
 
-- **Python 3.14.6+** with [uv](https://docs.astral.sh/uv/) installed.
+- **Python 3.15+** with [uv](https://docs.astral.sh/uv/) installed.
 - **Node.js 18+** with `npx` available in your path.
 
 Verify prerequisites:
