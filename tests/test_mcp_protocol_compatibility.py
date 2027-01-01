@@ -62,6 +62,7 @@ async def _send_json_line(process: asyncio.subprocess.Process, message: dict) ->
 async def test_stdio_preserves_legacy_initialize_and_tool_schemas():
     process = await asyncio.create_subprocess_exec(
         sys.executable,
+        "-u",
         str(REPOSITORY_ROOT / "server.py"),
         cwd=REPOSITORY_ROOT,
         stdin=asyncio.subprocess.PIPE,
@@ -129,6 +130,21 @@ async def test_stdio_preserves_legacy_initialize_and_tool_schemas():
         assert call_response["id"] == 3
         assert "Error: invalid recommendation type" in call_text
         assert "invalid_type" in call_text
+
+        # An empty ticker raises in yfinance before any network request.
+        await _send_json_line(
+            process,
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "get_stock_info", "arguments": {"ticker": ""}},
+            },
+        )
+        response = await _read_json_line(process)
+        assert response["id"] == 4
+        diagnostic = response["result"]["content"][0]["text"]
+        assert diagnostic.startswith("Error: getting stock information")
     finally:
         process.stdin.close()
         await process.stdin.wait_closed()
@@ -139,3 +155,4 @@ async def test_stdio_preserves_legacy_initialize_and_tool_schemas():
             await process.wait()
 
     assert process.returncode == 0
+    assert diagnostic in (await process.stderr.read()).decode()
